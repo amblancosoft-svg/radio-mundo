@@ -94,6 +94,20 @@ footer.player{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
 #framed{position:fixed;left:0;right:0;top:0;z-index:10;background:var(--acc2);color:#2b1d00;font-weight:700;padding:12px 16px;text-align:center}
+
+#warp{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;opacity:0}
+#warp.on{opacity:1}
+.now .ic{position:relative;box-shadow:0 0 0 1px rgba(120,220,255,.5),0 0 18px rgba(80,200,255,.45)}
+.now .ic::after{content:"";position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(0deg,rgba(120,220,255,.18) 0 1px,transparent 1px 3px);mix-blend-mode:screen;pointer-events:none}
+.now .nm{text-shadow:0 0 10px rgba(110,215,255,.55)}
+.saber{display:flex;align-items:center;gap:0}
+.saber .hilt{width:30px;height:14px;border:0;padding:0;border-radius:3px;background:linear-gradient(#cfd4d8,#6b7378 45%,#2a2f33);box-shadow:inset 6px 0 0 #1b1f22,inset -4px 0 0 #9aa3a8;cursor:pointer}
+#vol{-webkit-appearance:none;appearance:none;width:120px;height:14px;background:transparent;--blade:#4fc3ff}
+#vol::-webkit-slider-runnable-track{height:6px;border-radius:0 4px 4px 0;background:linear-gradient(90deg,#fff,#fff);box-shadow:0 0 6px 2px var(--blade),0 0 14px 4px var(--blade)}
+#vol::-moz-range-track{height:6px;border-radius:0 4px 4px 0;background:#fff;box-shadow:0 0 6px 2px var(--blade),0 0 14px 4px var(--blade)}
+#vol::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-4px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px var(--blade)}
+#vol::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px var(--blade)}
+@media(prefers-reduced-motion:reduce){#warp{display:none}}
 @media(max-width:860px){
   body{overflow:auto;height:auto;min-height:100%}
   main{grid-template-columns:1fr}
@@ -127,7 +141,8 @@ footer.player{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr
 <main>
   <section id="stage" aria-label="Globo terráqueo con emisoras">
     <div id="globe"></div>
-    <div id="loading">Sintonizando el mundo…</div>
+    <div id="loading">Sintonizando la galaxia…</div>
+    <canvas id="warp" aria-hidden="true"></canvas>
     <div class="zoom">
       <button type="button" id="zin" aria-label="Acercar">+</button>
       <button type="button" id="zout" aria-label="Alejar">−</button>
@@ -164,7 +179,7 @@ footer.player{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr
     <button class="round" id="fav" type="button" aria-pressed="false" aria-label="Guardar en favoritas"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button>
   </div>
   <div class="right">
-    <label for="vol">Volumen</label><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8">
+    <label for="vol">Volumen</label><span class="saber"><button type="button" class="hilt" id="hilt" aria-label="Cambiar el color del sable de volumen"></button><input id="vol" type="range" min="0" max="1" step="0.01" value="0.8"></span>
     <select id="sleep" aria-label="Apagado automático">
       <option value="0">Sin temporizador</option>
       <option value="15">Apagar en 15 min</option>
@@ -172,7 +187,7 @@ footer.player{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr
       <option value="60">Apagar en 1 hora</option>
     </select>
   </div>
-  <div class="credit">Emisoras de <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>, la base de datos abierta. Gratis, sin anuncios propios y sin registro. Hecho con cariño por Tony.</div>
+  <div class="credit">Emisoras de <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>, la base de datos abierta. Imágenes de la Tierra: NASA. Gratis, sin anuncios propios y sin registro. Hecho con cariño por Tony.</div>
 </footer>
 
 <div id="toast" role="status"></div>
@@ -261,6 +276,8 @@ function filtered(){ return genre ? stations.filter(s => s.tags.includes(genre))
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const el = $('globe');
 let night = store.get('night', false);
+const GIBS = l => (x, y, z) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}/default/GoogleMapsCompatible_Level8/${z}/${y}/${x}.jpeg`;
+const DAY = GIBS('BlueMarble_ShadedRelief_Bathymetry'), NIGHT = GIBS('VIIRS_CityLights_2012');
 const world = Globe({animateIn: !still})(el)
   .globeImageUrl(night ? 'assets/earth-night.jpg' : 'assets/earth-blue-marble.jpg')
   .bumpImageUrl('assets/earth-topology.png')
@@ -276,7 +293,14 @@ const ctl = world.controls();
 ctl.autoRotate = !still; ctl.autoRotateSpeed = .35; ctl.enableDamping = true;
 let idleT = null;
 ctl.addEventListener('start', () => { ctl.autoRotate = false; clearTimeout(idleT) });
-ctl.addEventListener('end', () => { renderList(); clearTimeout(idleT); if (!still) idleT = setTimeout(() => ctl.autoRotate = true, 12000) });
+ctl.addEventListener('change', () => { if (window.__clouds) window.__clouds.material.opacity = Math.max(0, Math.min(.85, (world.pointOfView().altitude - .25) * 1.2)) });
+let ptBucket = -1;
+function sizePoints(){
+  const a = world.pointOfView().altitude, b = a > 1 ? 0 : a > .5 ? 1 : a > .25 ? 2 : a > .1 ? 3 : 4;
+  if (b === ptBucket) return; ptBucket = b;
+  world.pointRadius([.11, .07, .04, .02, .008][b]).pointAltitude([.003, .002, .001, .0006, .0003][b]);
+}
+ctl.addEventListener('end', () => { sizePoints(); renderList(); clearTimeout(idleT); if (!still) idleT = setTimeout(() => ctl.autoRotate = true, 12000) });
 
 // Nubes: una segunda esfera transparente que gira despacio
 world.onGlobeReady(() => {
@@ -292,14 +316,16 @@ world.onGlobeReady(() => {
     clouds.scale.setScalar(1.008);
     g.parent.add(clouds);
     if (!still) (function spin(){ clouds.rotation.y += .00012; requestAnimationFrame(spin) })();
-    window.__clouds = clouds;
+    window.__clouds = clouds; clouds.visible = !night;
   };
   img.src = 'assets/clouds.webp';
+  setTimeout(() => world.globeTileEngineMaxLevel(8).globeTileEngineUrl(night ? NIGHT : DAY), 50);
 });
 
 $('skin').onclick = () => {
   night = !night; store.set('night', night);
   world.globeImageUrl(night ? 'assets/earth-night.jpg' : 'assets/earth-blue-marble.jpg');
+  world.globeTileEngineClearCache(); world.globeTileEngineUrl(night ? NIGHT : DAY);
   if (window.__clouds) window.__clouds.visible = !night;
   $('skin').setAttribute('aria-label', night ? 'Cambiar a vista de día' : 'Cambiar a vista de noche');
   toast(night ? 'Vista de noche: las luces de las ciudades' : 'Vista de día');
@@ -311,7 +337,7 @@ function flyTo(lon, lat){
   const alt = Math.min(world.pointOfView().altitude, 1.8);
   world.pointOfView({lat, lng: lon, altitude: alt}, still ? 0 : 1200);
   ctl.autoRotate = false; clearTimeout(idleT);
-  setTimeout(renderList, still ? 0 : 1250);
+  setTimeout(() => { sizePoints(); renderList() }, still ? 0 : 1250);
 }
 function pick({lat, lng}){
   const alt = world.pointOfView().altitude;
@@ -325,7 +351,7 @@ function pick({lat, lng}){
   if (best) play(best);
   else { flyTo(lng, lat); setTab('near') }
 }
-const zoom = f => { const p = world.pointOfView(); world.pointOfView({...p, altitude: Math.max(.08, Math.min(4, p.altitude*f))}, still ? 0 : 400); setTimeout(renderList, 450) };
+const zoom = f => { const p = world.pointOfView(); world.pointOfView({...p, altitude: Math.max(.03, Math.min(4, p.altitude*f))}, still ? 0 : 400); setTimeout(() => { sizePoints(); renderList() }, 450) };
 $('zin').onclick = () => zoom(.6);
 $('zout').onclick = () => zoom(1/.6);
 
@@ -349,7 +375,7 @@ function icon(s){
 }
 
 function play(s, fly = true){
-  cur = s; draw();
+  cur = s; draw(); hyperjump();
   tune(s.url).catch(() => toast('Esta emisora no responde ahora. Prueba otra.'));
   $('nowName').textContent = s.name;
   $('nowIc').innerHTML = icon(s);
@@ -406,6 +432,34 @@ function surprise(){
   play(list[Math.floor(Math.random()*list.length)]);
 }
 $('surprise').onclick = surprise;
+
+
+// ---------- Toques galácticos ----------
+const BLADES = ['#4fc3ff','#46ff6a','#ff3b3b','#b65cff','#ffd23f'];
+let blade = store.get('blade', 0) % BLADES.length;
+const setBlade = () => $('vol').style.setProperty('--blade', BLADES[blade]);
+setBlade();
+$('hilt').onclick = () => { blade = (blade + 1) % BLADES.length; store.set('blade', blade); setBlade() };
+const warp = $('warp'), wx = warp.getContext('2d');
+function hyperjump(){
+  if (still) return;
+  const W = warp.width = warp.clientWidth, H = warp.height = warp.clientHeight, cx = W/2, cy = H/2;
+  const stars = Array.from({length: 260}, () => ({a: Math.random()*Math.PI*2, r: Math.random()*40+5, v: Math.random()*.06+.03}));
+  const t0 = performance.now(), dur = 900;
+  warp.classList.add('on');
+  (function f(now){
+    const t = (now - t0)/dur;
+    wx.fillStyle = `rgba(0,4,14,${t < .5 ? .35 : .35*(1-t)*2})`; wx.fillRect(0,0,W,H);
+    wx.lineCap = 'round';
+    for (const s of stars){
+      const r0 = s.r, r1 = s.r *= 1 + s.v*(1 + t*6);
+      wx.strokeStyle = `rgba(200,235,255,${Math.min(1, t*3) * (1 - Math.max(0, t-.7)/.3)})`;
+      wx.lineWidth = 1 + r1/300;
+      wx.beginPath(); wx.moveTo(cx + Math.cos(s.a)*r0, cy + Math.sin(s.a)*r0); wx.lineTo(cx + Math.cos(s.a)*r1, cy + Math.sin(s.a)*r1); wx.stroke();
+    }
+    if (t < 1) requestAnimationFrame(f); else { wx.clearRect(0,0,W,H); warp.classList.remove('on') }
+  })(t0);
+}
 
 // ---------- Lista ----------
 function setTab(t){
